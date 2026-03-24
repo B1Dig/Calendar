@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weekly Display Calendar</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f4f4f4; margin:0; padding:20px; }
+    .calendar { max-width: 1000px; margin:auto; background:white; padding:20px; border-radius:12px; box-shadow:0 4px 10px rgba(0,0,0,0.1);}    
+    h2 { text-align:center; margin-bottom:10px; }
+
+    .form { display:grid; grid-template-columns: repeat(5, 1fr) auto; gap:10px; margin-bottom:20px; }
+    .form input, .form button { padding:8px; border-radius:6px; border:1px solid #ccc; }
+    .form button { background:#28a745; color:white; border:none; cursor:pointer; }
+
+    .week { display:grid; grid-template-columns: repeat(7, 1fr); gap:10px; }
+    .day { background:#fafafa; border-radius:8px; padding:10px; min-height:150px; display:flex; flex-direction:column; }
+    .day-header { font-weight:bold; margin-bottom:8px; }
+    .event { background:#007BFF; color:white; padding:6px; border-radius:6px; margin-bottom:6px; font-size:12px; }
+    .event small { display:block; font-size:10px; opacity:0.9; }
+  </style>
+</head>
+<body>
+
+<div class="calendar">
+  <h2 id="weekRange"></h2>
+
+  <div class="form">
+    <input type="date" id="date">
+    <input type="text" id="title" placeholder="Event title">
+    <input type="text" id="time" placeholder="Time (e.g. 2:00 PM)">
+    <input type="text" id="location" placeholder="Location">
+    <button onclick="handleAddEvent()">Add Event</button>
+  </div>
+
+  <div class="week" id="week"></div>
+</div>
+
+<script>
+  const API_URL = "https://date.nager.at/api/v3/PublicHolidays";
+
+  function getStoredEvents() {
+    return JSON.parse(localStorage.getItem("events") || "[]");
+  }
+
+  function saveEvent(event) {
+    const events = getStoredEvents();
+    events.push(event);
+    localStorage.setItem("events", JSON.stringify(events));
+  }
+
+  function handleAddEvent() {
+    const date = document.getElementById("date").value;
+    const title = document.getElementById("title").value;
+    const time = document.getElementById("time").value;
+    const location = document.getElementById("location").value;
+
+    if (!date || !title) {
+      alert("Date and title required");
+      return;
+    }
+
+    saveEvent({ date, title, time, location });
+    renderWeek();
+
+    document.getElementById("date").value = "";
+    document.getElementById("title").value = "";
+    document.getElementById("time").value = "";
+    document.getElementById("location").value = "";
+  }
+
+  function getStartOfWeek(date) {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = d.getDate() - day;
+    return new Date(d.setDate(diff));
+  }
+
+  function formatDate(date) {
+    return date.toLocaleDateString(undefined, {
+      weekday: 'short', month: 'short', day: 'numeric'
+    });
+  }
+
+  async function renderWeek() {
+    const container = document.getElementById("week");
+    const weekRange = document.getElementById("weekRange");
+    container.innerHTML = "";
+
+    const today = new Date();
+    const start = getStartOfWeek(today);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+
+    weekRange.innerText = `${formatDate(start)} - ${formatDate(end)}`;
+
+    let holidays = [];
+    try {
+      const res = await fetch(`${API_URL}/${today.getFullYear()}/US`);
+      holidays = await res.json();
+    } catch(e) { console.error(e); }
+
+    const storedEvents = getStoredEvents();
+
+    for (let i = 0; i < 7; i++) {
+      const dayDate = new Date(start);
+      dayDate.setDate(start.getDate() + i);
+
+      const dayDiv = document.createElement("div");
+      dayDiv.className = "day";
+
+      const header = document.createElement("div");
+      header.className = "day-header";
+      header.innerText = formatDate(dayDate);
+      dayDiv.appendChild(header);
+
+      const apiEvents = holidays.filter(h => new Date(h.date).toDateString() === dayDate.toDateString());
+      const customEvents = storedEvents.filter(e => new Date(e.date).toDateString() === dayDate.toDateString());
+      const allEvents = [...apiEvents, ...customEvents];
+
+      if (allEvents.length === 0) {
+        const noEvent = document.createElement("div");
+        noEvent.innerText = "No events";
+        noEvent.style.fontSize = "12px";
+        noEvent.style.opacity = "0.6";
+        dayDiv.appendChild(noEvent);
+      } else {
+        allEvents.forEach(e => {
+          const eventDiv = document.createElement("div");
+          eventDiv.className = "event";
+
+          eventDiv.innerHTML = `
+            <strong>${e.localName || e.title}</strong>
+            <small>${e.time || "All Day"}</small>
+            <small>${e.location || "USA"}</small>
+          `;
+
+          dayDiv.appendChild(eventDiv);
+        });
+      }
+
+      container.appendChild(dayDiv);
+    }
+  }
+
+  renderWeek();
+</script>
+
+</body>
+</html>
